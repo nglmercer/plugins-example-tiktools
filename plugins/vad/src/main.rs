@@ -38,10 +38,10 @@ pub struct Vad {
     floor_alpha: f32,
     noise_floor: f32,
     speaking: bool,
-    attack_accumulated_ms: u64,
+    attack_history: std::collections::VecDeque<bool>,
     below_since: Option<u64>,
-    attack_below_since: Option<u64>,
     episode_min_rms: f32,
+    episode_max_rms: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,10 +61,10 @@ impl Vad {
             floor_alpha: 0.05,
             noise_floor: 0.005,
             speaking: false,
-            attack_accumulated_ms: 0,
+            attack_history: std::collections::VecDeque::new(),
             below_since: None,
-            attack_below_since: None,
             episode_min_rms: f32::MAX,
+            episode_max_rms: 0.0,
         }
     }
 
@@ -79,46 +79,49 @@ impl Vad {
         let mut transition = None;
         if self.speaking {
             // While speaking, adapt the floor slowly towards the quietest level
-            // seen in this episode. Real speech keeps the floor low because its
-            // rms collapses in phoneme gaps; constant noise has no gaps, so its
-            // floor rises until the noise is no longer above the threshold and
-            // the episode can end instead of pausing audio forever.
+            // seen in this episode — but only while the episode level is stable.
+            // Constant noise has almost no dynamic range, so its floor rises
+            // until the noise is no longer above the threshold and the episode
+            // ends instead of pausing audio forever. Fluctuating speech spans a
+            // wide range, skips adaptation entirely, and therefore never ends
+            // early while the person is still talking.
             self.episode_min_rms = self.episode_min_rms.min(rms);
-            if self.episode_min_rms > self.noise_floor {
+            self.episode_max_rms = self.episode_max_rms.max(rms);
+            let stable_level = self.episode_max_rms < self.episode_min_rms * 3.0;
+            if stable_level && self.episode_min_rms > self.noise_floor {
                 const SPEECH_UP_ALPHA: f32 = 0.01;
                 self.noise_floor += (self.episode_min_rms - self.noise_floor) * SPEECH_UP_ALPHA;
             }
         }
+        // Density-based attack over the last 10 windows (300ms): speech needs
+        // both enough loud time and enough density, so staccato clicks spaced
+        // by silence never chain into a false start while continuous speech —
+        // micro-gaps included — still triggers fast.
+        const ATTACK_HISTORY: usize = 10;
+        self.attack_history.push_back(above);
+        if self.attack_history.len() > ATTACK_HISTORY {
+            self.attack_history.pop_front();
+        }
+        let loud_windows = self.attack_history.iter().filter(|above| **above).count();
+        let dense_enough = loud_windows * 2 >= self.attack_history.len();
         if above {
             self.below_since = None;
-            self.attack_below_since = None;
-            // Accumulate loud time rather than wall time: staccato clicks with
-            // gaps never reach the attack threshold, while continuous speech
-            // (which still has micro-gaps shorter than the tolerance) does.
-            self.attack_accumulated_ms += WINDOW_MS;
-            if !self.speaking && self.attack_accumulated_ms >= self.attack_ms {
+            if !self.speaking
+                && loud_windows * WINDOW_MS as usize >= self.attack_ms as usize
+                && dense_enough
+            {
                 self.speaking = true;
                 self.episode_min_rms = rms;
+                self.episode_max_rms = rms;
                 transition = Some(VadTransition::SpeechStarted);
             }
-        } else {
-            if self.speaking {
-                self.attack_accumulated_ms = 0;
-                let since = *self.below_since.get_or_insert(now_ms);
-                if now_ms.saturating_sub(since) >= self.hangover_ms {
-                    self.speaking = false;
-                    self.episode_min_rms = f32::MAX;
-                    transition = Some(VadTransition::SpeechEnded);
-                }
-            } else if self.attack_accumulated_ms > 0 {
-                // Speech has constant micro-gaps: keep the accumulated attack
-                // across dips shorter than 90ms instead of restarting.
-                const ATTACK_GAP_TOLERANCE_MS: u64 = 90;
-                let since = *self.attack_below_since.get_or_insert(now_ms);
-                if now_ms.saturating_sub(since) >= ATTACK_GAP_TOLERANCE_MS {
-                    self.attack_accumulated_ms = 0;
-                    self.attack_below_since = None;
-                }
+        } else if self.speaking {
+            let since = *self.below_since.get_or_insert(now_ms);
+            if now_ms.saturating_sub(since) >= self.hangover_ms {
+                self.speaking = false;
+                self.episode_min_rms = f32::MAX;
+                self.episode_max_rms = 0.0;
+                transition = Some(VadTransition::SpeechEnded);
             }
         }
         transition
@@ -341,6 +344,30 @@ tiktools_process_plugin!(VadPlugin);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn staccato_clicks_never_start_speech() {
+        // Regression: keyboard clicks 30ms long separated by 90ms of silence
+        // must not chain into a false voice detection.
+        let mut vad = Vad::new(0.5);
+        let mut transitions = 0;
+        let mut now = 0u64;
+        for _ in 0..50 {
+            // one loud click window, then three silent windows (90ms gap)
+            if vad.feed(0.05, now).is_some() {
+                transitions += 1;
+            }
+            now += WINDOW_MS;
+            for _ in 0..3 {
+                if vad.feed(0.0005, now).is_some() {
+                    transitions += 1;
+                }
+                now += WINDOW_MS;
+            }
+        }
+        assert_eq!(transitions, 0);
+        assert!(!vad.speaking);
+    }
 
     #[test]
     fn window_samples_converts_milliseconds_to_samples() {
