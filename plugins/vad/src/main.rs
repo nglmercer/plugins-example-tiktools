@@ -38,8 +38,10 @@ pub struct Vad {
     floor_alpha: f32,
     noise_floor: f32,
     speaking: bool,
-    above_since: Option<u64>,
+    attack_accumulated_ms: u64,
     below_since: Option<u64>,
+    attack_below_since: Option<u64>,
+    episode_min_rms: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,8 +61,10 @@ impl Vad {
             floor_alpha: 0.05,
             noise_floor: 0.005,
             speaking: false,
-            above_since: None,
+            attack_accumulated_ms: 0,
             below_since: None,
+            attack_below_since: None,
+            episode_min_rms: f32::MAX,
         }
     }
 
@@ -73,20 +77,47 @@ impl Vad {
             self.noise_floor = self.noise_floor * (1.0 - self.floor_alpha) + rms * self.floor_alpha;
         }
         let mut transition = None;
+        if self.speaking {
+            // While speaking, adapt the floor slowly towards the quietest level
+            // seen in this episode. Real speech keeps the floor low because its
+            // rms collapses in phoneme gaps; constant noise has no gaps, so its
+            // floor rises until the noise is no longer above the threshold and
+            // the episode can end instead of pausing audio forever.
+            self.episode_min_rms = self.episode_min_rms.min(rms);
+            if self.episode_min_rms > self.noise_floor {
+                const SPEECH_UP_ALPHA: f32 = 0.01;
+                self.noise_floor += (self.episode_min_rms - self.noise_floor) * SPEECH_UP_ALPHA;
+            }
+        }
         if above {
             self.below_since = None;
-            let since = *self.above_since.get_or_insert(now_ms);
-            if !self.speaking && now_ms.saturating_sub(since) >= self.attack_ms {
+            self.attack_below_since = None;
+            // Accumulate loud time rather than wall time: staccato clicks with
+            // gaps never reach the attack threshold, while continuous speech
+            // (which still has micro-gaps shorter than the tolerance) does.
+            self.attack_accumulated_ms += WINDOW_MS;
+            if !self.speaking && self.attack_accumulated_ms >= self.attack_ms {
                 self.speaking = true;
+                self.episode_min_rms = rms;
                 transition = Some(VadTransition::SpeechStarted);
             }
         } else {
-            self.above_since = None;
             if self.speaking {
+                self.attack_accumulated_ms = 0;
                 let since = *self.below_since.get_or_insert(now_ms);
                 if now_ms.saturating_sub(since) >= self.hangover_ms {
                     self.speaking = false;
+                    self.episode_min_rms = f32::MAX;
                     transition = Some(VadTransition::SpeechEnded);
+                }
+            } else if self.attack_accumulated_ms > 0 {
+                // Speech has constant micro-gaps: keep the accumulated attack
+                // across dips shorter than 90ms instead of restarting.
+                const ATTACK_GAP_TOLERANCE_MS: u64 = 90;
+                let since = *self.attack_below_since.get_or_insert(now_ms);
+                if now_ms.saturating_sub(since) >= ATTACK_GAP_TOLERANCE_MS {
+                    self.attack_accumulated_ms = 0;
+                    self.attack_below_since = None;
                 }
             }
         }
@@ -184,6 +215,11 @@ impl VadPlugin {
     fn stop(&mut self) -> PluginResult<ActionResult> {
         let mut shared = self.shared()?;
         shared.stop_requested = true;
+        if shared.speaking {
+            // Consumers may have paused audio on speech-started; never leave
+            // them paused because the end event never arrived.
+            shared.pending.push_back(VadTransition::SpeechEnded);
+        }
         shared.speaking = false;
         Ok(
             ActionResult::summary("voice activity detection stopping").result(json!({
@@ -209,10 +245,14 @@ impl VadPlugin {
     }
 }
 
+fn window_samples(sample_rate: usize, channels: usize, window_ms: u64) -> usize {
+    (sample_rate * channels * window_ms as usize / 1000).max(1)
+}
+
 fn capture_loop(mut mic: impl Source<Item = f32>, sensitivity: f32, shared: Arc<Mutex<Shared>>) {
     let channels = usize::from(mic.channels().get().max(1));
     let sample_rate = mic.sample_rate().get().max(1) as usize;
-    let window_samples = (sample_rate * channels * WINDOW_MS as usize).max(1);
+    let window_samples = window_samples(sample_rate, channels, WINDOW_MS);
     let mut vad = Vad::new(sensitivity);
     let mut now_ms = 0_u64;
     loop {
@@ -250,6 +290,9 @@ fn capture_loop(mut mic: impl Source<Item = f32>, sensitivity: f32, shared: Arc<
         }
     }
     if let Ok(mut state) = shared.lock() {
+        if state.speaking {
+            state.pending.push_back(VadTransition::SpeechEnded);
+        }
         state.running = false;
         state.speaking = false;
     }
@@ -300,6 +343,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn window_samples_converts_milliseconds_to_samples() {
+        assert_eq!(window_samples(48_000, 1, WINDOW_MS), 1_440);
+        assert_eq!(window_samples(16_000, 2, WINDOW_MS), 960);
+    }
+
+    #[test]
     fn silence_never_triggers_speech() {
         let mut vad = Vad::new(0.5);
         for index in 0..100 {
@@ -321,6 +370,48 @@ mod tests {
         }
         assert!(transitions <= 2, "noise kept retriggering: {transitions}");
         assert!(!vad.speaking, "constant noise must not hold speech state");
+    }
+
+    #[test]
+    fn constant_noise_episode_ends_in_bounded_time() {
+        let mut vad = Vad::new(0.5);
+        // Worst case: noise starts suddenly well above the threshold, so the
+        // detector legitimately starts an episode. The floor must then rise
+        // and close it instead of pausing audio forever.
+        let mut ended_at = None;
+        for index in 0..700 {
+            let now = index * WINDOW_MS;
+            if vad.feed(0.05, now) == Some(VadTransition::SpeechEnded) {
+                ended_at = Some(now);
+                break;
+            }
+        }
+        let ended_at = ended_at.expect("constant noise must end the episode");
+        assert!(
+            ended_at < 20_000,
+            "noise episode took too long to end: {ended_at}ms"
+        );
+    }
+
+    #[test]
+    fn fluctuating_speech_does_not_adapt_away() {
+        let mut vad = Vad::new(0.5);
+        for index in 0..50 {
+            vad.feed(0.001, index * WINDOW_MS);
+        }
+        // Speech with natural gaps: loud windows alternating with quiet ones
+        // for 30 seconds must stay detected, because the episode minimum keeps
+        // the floor low.
+        let mut started = false;
+        for index in 0..1000 {
+            let now = 2000 + index * WINDOW_MS;
+            let rms = if index % 4 == 0 { 0.002 } else { 0.05 };
+            if vad.feed(rms, now) == Some(VadTransition::SpeechStarted) {
+                started = true;
+            }
+        }
+        assert!(started);
+        assert!(vad.speaking, "fluctuating speech adapted away");
     }
 
     #[test]
