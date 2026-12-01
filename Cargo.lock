@@ -2935,6 +2935,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tiktools-vad-plugin"
+version = "0.1.0"
+dependencies = [
+ "rodio",
+ "serde_json",
+ "tiktools-plugin-api",
+ "tiktools-plugin-sdk",
+]
+
+[[package]]
 name = "tinystr"
 version = "0.8.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -9,6 +9,7 @@ members = [
     "plugins/sonora",
     "plugins/sonicboom/backend",
     "plugins/tts",
+    "plugins/vad",
     "plugins/textintel",
     "crates/tiktools-audio-rodio",
 ]

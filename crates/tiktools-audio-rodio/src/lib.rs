@@ -48,7 +48,9 @@ impl fmt::Display for AudioError {
         match self {
             Self::Output(message) => write!(formatter, "could not open audio output: {message}"),
             Self::Open { path, message } => write!(formatter, "could not open {path}: {message}"),
-            Self::Decode { name, message } => write!(formatter, "could not decode {name}: {message}"),
+            Self::Decode { name, message } => {
+                write!(formatter, "could not decode {name}: {message}")
+            }
             Self::Poisoned => formatter.write_str("audio state lock is poisoned"),
         }
     }
@@ -149,5 +151,54 @@ impl AudioEngine {
             reason: None,
             active_players: state.sinks.len(),
         })
+    }
+
+    /// Pauses every active player. Returns how many players were paused.
+    pub fn pause_all(&self) -> Result<usize, AudioError> {
+        let mut state = self.state.lock().map_err(|_| AudioError::Poisoned)?;
+        state.sinks.retain(|sink| !sink.empty());
+        let mut paused = 0;
+        for sink in &state.sinks {
+            if !sink.is_paused() {
+                sink.pause();
+                paused += 1;
+            }
+        }
+        Ok(paused)
+    }
+
+    /// Resumes every paused player. Returns how many players were resumed.
+    pub fn resume_all(&self) -> Result<usize, AudioError> {
+        let mut state = self.state.lock().map_err(|_| AudioError::Poisoned)?;
+        state.sinks.retain(|sink| !sink.empty());
+        let mut resumed = 0;
+        for sink in &state.sinks {
+            if sink.is_paused() {
+                sink.play();
+                resumed += 1;
+            }
+        }
+        Ok(resumed)
+    }
+
+    /// Stops every active player. Returns how many players were stopped.
+    pub fn stop_all(&self) -> Result<usize, AudioError> {
+        let mut state = self.state.lock().map_err(|_| AudioError::Poisoned)?;
+        state.sinks.retain(|sink| !sink.empty());
+        let stopped = state.sinks.len();
+        for sink in &state.sinks {
+            sink.stop();
+        }
+        state.sinks.clear();
+        Ok(stopped)
+    }
+
+    /// Snapshot of playback state: active players and how many are paused.
+    pub fn playback_state(&self) -> Result<(usize, usize), AudioError> {
+        let mut state = self.state.lock().map_err(|_| AudioError::Poisoned)?;
+        state.sinks.retain(|sink| !sink.empty());
+        let active = state.sinks.len();
+        let paused = state.sinks.iter().filter(|sink| sink.is_paused()).count();
+        Ok((active, paused))
     }
 }

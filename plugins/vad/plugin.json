@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 3,
+  "id": "vad",
+  "name": "Voice Activity Detector",
+  "version": "0.1.0",
+  "publisher": "tiktools",
+  "license": "MIT",
+  "engines": {
+    "tiktools": ">=0.3.3, <5.0.0"
+  },
+  "categories": [
+    "audio",
+    "utility"
+  ],
+  "repository": "https://github.com/nglmercer/plugins-example-tiktools",
+  "description": "Cross-platform microphone voice activity detector that emits speech events other plugins can react to.",
+  "longDescription": "Captures the default microphone through the cross-platform rodio/cpal audio stack (WASAPI, ALSA, CoreAudio) and detects voice activity with an adaptive noise floor: constant background noise stops triggering on its own, while sustained speech emits `vad.speech-started` and sustained silence emits `vad.speech-ended`.\n\nThe plugin is deliberately agnostic: it knows nothing about TTS or audio playback. Consumers wire the events to any actions through normal automations, for example pausing a TTS plugin while the streamer talks. Bundled templates wire the events to the `tts` plugin's pause/resume actions when both plugins are installed.",
+  "icon": "microphone",
+  "tags": [
+    "audio",
+    "microphone",
+    "vad",
+    "voice"
+  ],
+  "runtime": "process",
+  "trust": "trusted",
+  "entry": "tiktools-vad-plugin",
+  "protocolVersion": 1,
+  "targets": [
+    "win32",
+    "linux"
+  ],
+  "capabilities": [
+    "events.publish"
+  ],
+  "permissions": [
+    "audio.input"
+  ],
+  "cliCommands": [
+    {
+      "id": "start",
+      "actionType": "vad.start",
+      "description": "Start microphone voice activity detection"
+    },
+    {
+      "id": "stop",
+      "actionType": "vad.stop",
+      "description": "Stop voice activity detection"
+    },
+    {
+      "id": "status",
+      "actionType": "vad.status",
+      "description": "Show detector state, noise floor and last RMS level"
+    }
+  ],
+  "actionTypes": [
+    {
+      "id": "vad.start",
+      "version": 1,
+      "timeoutMs": 10000,
+      "title": {
+        "default": "Start voice detection"
+      },
+      "description": {
+        "default": "Open the default microphone and start emitting speech activity events."
+      },
+      "tag": "vad",
+      "requiredCapabilities": [
+        "events.publish"
+      ],
+      "fields": [
+        {
+          "key": "sensitivity",
+          "label": {
+            "default": "Sensitivity"
+          },
+          "kind": "number",
+          "value": "0.5",
+          "hint": {
+            "default": "0.0-1.0; higher values trigger on softer speech but may react to loud noise."
+          }
+        }
+      ]
+    },
+    {
+      "id": "vad.stop",
+      "version": 1,
+      "timeoutMs": 10000,
+      "title": {
+        "default": "Stop voice detection"
+      },
+      "tag": "vad",
+      "requiredCapabilities": [
+        "events.publish"
+      ],
+      "fields": []
+    },
+    {
+      "id": "vad.status",
+      "version": 1,
+      "timeoutMs": 10000,
+      "title": {
+        "default": "Voice detection status"
+      },
+      "tag": "vad",
+      "requiredCapabilities": [
+        "events.publish"
+      ],
+      "fields": []
+    }
+  ],
+  "eventTypes": [
+    {
+      "type": "vad.speech-started",
+      "title": {
+        "default": "Speech started"
+      },
+      "description": {
+        "default": "Sustained voice activity was detected on the microphone."
+      },
+      "fields": [
+        {
+          "path": "event.data.speaking",
+          "kind": "boolean",
+          "label": {
+            "default": "Speaking"
+          }
+        }
+      ]
+    },
+    {
+      "type": "vad.speech-ended",
+      "title": {
+        "default": "Speech ended"
+      },
+      "description": {
+        "default": "Voice activity stopped after a sustained silence."
+      },
+      "fields": [
+        {
+          "path": "event.data.speaking",
+          "kind": "boolean",
+          "label": {
+            "default": "Speaking"
+          }
+        }
+      ]
+    }
+  ],
+  "templates": [
+    {
+      "templateVersion": 1,
+      "id": "pause-tts-while-speaking",
+      "title": {
+        "default": "Pause TTS while you speak"
+      },
+      "description": {
+        "default": "Pauses local TTS playback whenever voice activity is detected on the microphone. Requires the tts plugin."
+      },
+      "icon": "microphone",
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "actions": [
+        {
+          "name": "Pause TTS playback",
+          "typeId": "tts.audio-pause",
+          "config": {}
+        }
+      ],
+      "event": {
+        "name": "Microphone speech started",
+        "trigger": "vad.speech-started",
+        "filters": []
+      }
+    },
+    {
+      "templateVersion": 1,
+      "id": "resume-tts-on-silence",
+      "title": {
+        "default": "Resume TTS on silence"
+      },
+      "description": {
+        "default": "Resumes local TTS playback when the microphone has been silent for a moment. Requires the tts plugin."
+      },
+      "icon": "microphone",
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "actions": [
+        {
+          "name": "Resume TTS playback",
+          "typeId": "tts.audio-resume",
+          "config": {}
+        }
+      ],
+      "event": {
+        "name": "Microphone speech ended",
+        "trigger": "vad.speech-ended",
+        "filters": []
+      }
+    }
+  ]
+}

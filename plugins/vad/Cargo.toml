@@ -1,0 +1,13 @@
+[package]
+name = "tiktools-vad-plugin"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+rodio = { version = "0.23.0", features = ["tracing"] }
+serde_json.workspace = true
+tiktools-plugin-sdk.workspace = true
+
+[dev-dependencies]
+tiktools-plugin-api.workspace = true

@@ -141,6 +141,9 @@ impl Plugin for LocalTtsPlugin {
             Some("tts.status") => self.status(&call),
             Some("tts.speak") => self.speak(&call),
             Some("tts.audio-play") => self.play_audio(call.config()),
+            Some("tts.audio-pause") => self.pause_audio(),
+            Some("tts.audio-resume") => self.resume_audio(),
+            Some("tts.audio-stop") => self.stop_audio(),
             Some("tts.audio-download") => self.audio_download(call.config()),
             Some("tts.audio-convert") => self.audio_convert(call.config()),
             Some("tts.asr-prepare") => self.asr_prepare(),
@@ -814,6 +817,54 @@ impl LocalTtsPlugin {
         })))
     }
 
+    fn pause_audio(&mut self) -> PluginResult<ActionResult> {
+        let paused = self
+            .audio
+            .pause_all()
+            .map_err(|error| PluginError::other(error.to_string()))?;
+        let (active, total_paused) = self
+            .audio
+            .playback_state()
+            .map_err(|error| PluginError::other(error.to_string()))?;
+        Ok(
+            ActionResult::summary(format!("paused {paused} player(s)")).result(json!({
+                "paused": paused,
+                "activePlayers": active,
+                "pausedPlayers": total_paused,
+            })),
+        )
+    }
+
+    fn resume_audio(&mut self) -> PluginResult<ActionResult> {
+        let resumed = self
+            .audio
+            .resume_all()
+            .map_err(|error| PluginError::other(error.to_string()))?;
+        let (active, paused) = self
+            .audio
+            .playback_state()
+            .map_err(|error| PluginError::other(error.to_string()))?;
+        Ok(
+            ActionResult::summary(format!("resumed {resumed} player(s)")).result(json!({
+                "resumed": resumed,
+                "activePlayers": active,
+                "pausedPlayers": paused,
+            })),
+        )
+    }
+
+    fn stop_audio(&mut self) -> PluginResult<ActionResult> {
+        let stopped = self
+            .audio
+            .stop_all()
+            .map_err(|error| PluginError::other(error.to_string()))?;
+        Ok(
+            ActionResult::summary(format!("stopped {stopped} player(s)")).result(json!({
+                "stopped": stopped,
+            })),
+        )
+    }
+
     fn engine_state(&self) -> PluginResult<EngineState> {
         Ok(self
             .state
@@ -1303,7 +1354,7 @@ mod tests {
             manifest.runtime,
             tiktools_plugin_api::manifest::PluginRuntimeKind::Process
         );
-        assert_eq!(manifest.cli_commands.len(), 11);
+        assert_eq!(manifest.cli_commands.len(), 14);
         assert_eq!(
             manifest.capability_provider("audio.play"),
             Some("tts.audio-play")

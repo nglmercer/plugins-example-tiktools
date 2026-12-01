@@ -98,6 +98,21 @@
       "id": "quickstart",
       "actionType": "tts.quickstart",
       "description": "Prepare a voice reference end-to-end and synthesize a first cloned-voice sample"
+    },
+    {
+      "id": "audio-pause",
+      "actionType": "tts.audio-pause",
+      "description": "Pause all playing TTS audio"
+    },
+    {
+      "id": "audio-resume",
+      "actionType": "tts.audio-resume",
+      "description": "Resume paused TTS audio"
+    },
+    {
+      "id": "audio-stop",
+      "actionType": "tts.audio-stop",
+      "description": "Stop all playing TTS audio"
     }
   ],
   "actionTypes": [
@@ -784,6 +799,45 @@
           }
         }
       ]
+    },
+    {
+      "id": "tts.audio-pause",
+      "version": 1,
+      "timeoutMs": 10000,
+      "title": {
+        "default": "Pause TTS audio"
+      },
+      "tag": "tts",
+      "requiredCapabilities": [
+        "audio.play"
+      ],
+      "fields": []
+    },
+    {
+      "id": "tts.audio-resume",
+      "version": 1,
+      "timeoutMs": 10000,
+      "title": {
+        "default": "Resume TTS audio"
+      },
+      "tag": "tts",
+      "requiredCapabilities": [
+        "audio.play"
+      ],
+      "fields": []
+    },
+    {
+      "id": "tts.audio-stop",
+      "version": 1,
+      "timeoutMs": 10000,
+      "title": {
+        "default": "Stop TTS audio"
+      },
+      "tag": "tts",
+      "requiredCapabilities": [
+        "audio.play"
+      ],
+      "fields": []
     }
   ],
   "templates": [

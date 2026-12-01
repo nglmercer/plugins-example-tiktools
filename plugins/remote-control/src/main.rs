@@ -8,8 +8,8 @@
 
 use serde_json::{json, Map, Value};
 use tiktools_plugin_sdk::{
-    host_remote_execute, run_process_plugin, ActionCall, ActionResult, DomainEventEnvelope,
-    Plugin, PluginContext, PluginError, PluginResult,
+    host_remote_execute, run_process_plugin, ActionCall, ActionResult, DomainEventEnvelope, Plugin,
+    PluginContext, PluginError, PluginResult,
 };
 
 /// Operations a controller may request. Moderation stays out: the relay and the host refuse it
@@ -40,7 +40,11 @@ fn text(config: &Map<String, Value>, key: &str, max: usize) -> PluginResult<Stri
     Ok(value.to_owned())
 }
 
-fn optional_text(config: &Map<String, Value>, key: &str, max: usize) -> PluginResult<Option<String>> {
+fn optional_text(
+    config: &Map<String, Value>,
+    key: &str,
+    max: usize,
+) -> PluginResult<Option<String>> {
     match config.get(key).and_then(Value::as_str).map(str::trim) {
         None | Some("") => Ok(None),
         Some(value) if value.len() <= max => Ok(Some(value.to_owned())),
@@ -54,7 +58,8 @@ fn host_id(config: &Map<String, Value>) -> PluginResult<String> {
 
 /// Serialize a structured answer into the summary the page parses.
 fn answer(value: Value) -> PluginResult<ActionResult> {
-    let text = serde_json::to_string(&value).map_err(|error| PluginError::other(error.to_string()))?;
+    let text =
+        serde_json::to_string(&value).map_err(|error| PluginError::other(error.to_string()))?;
     Ok(ActionResult::summary(text))
 }
 
@@ -71,9 +76,8 @@ fn status() -> PluginResult<ActionResult> {
         }),
         Err(error) => json!({ "state": "unavailable", "reason": error.to_string() }),
     };
-    let link = call("remote.host.status", json!({})).unwrap_or_else(
-        |error| json!({ "state": "unavailable", "lastError": error.to_string() }),
-    );
+    let link = call("remote.host.status", json!({}))
+        .unwrap_or_else(|error| json!({ "state": "unavailable", "lastError": error.to_string() }));
     answer(json!({ "cloud": cloud, "link": link }))
 }
 
@@ -82,13 +86,23 @@ impl Plugin for RemoteControl {
         Ok(())
     }
 
-    fn action(&mut self, _context: &PluginContext, call_info: ActionCall) -> PluginResult<ActionResult> {
+    fn action(
+        &mut self,
+        _context: &PluginContext,
+        call_info: ActionCall,
+    ) -> PluginResult<ActionResult> {
         let config = call_info.config().clone();
         match call_info.action_type() {
             Some("tiktools.remote-control.status") => status(),
-            Some("tiktools.remote-control.host.start") => answer(call("remote.host.start", json!({}))?),
-            Some("tiktools.remote-control.host.stop") => answer(call("remote.host.stop", json!({}))?),
-            Some("tiktools.remote-control.teams.list") => answer(call("remote.teams.list", json!({}))?),
+            Some("tiktools.remote-control.host.start") => {
+                answer(call("remote.host.start", json!({}))?)
+            }
+            Some("tiktools.remote-control.host.stop") => {
+                answer(call("remote.host.stop", json!({}))?)
+            }
+            Some("tiktools.remote-control.teams.list") => {
+                answer(call("remote.teams.list", json!({}))?)
+            }
             Some("tiktools.remote-control.team.create") => {
                 let name = text(&config, "name", 80)?;
                 answer(call("remote.team.create", json!({ "name": name }))?)
@@ -96,7 +110,9 @@ impl Plugin for RemoteControl {
             Some("tiktools.remote-control.device.enroll") => {
                 let kind = text(&config, "kind", 16)?;
                 if kind != "host" && kind != "controller" {
-                    return Err(PluginError::invalid_request("kind must be host or controller".to_owned()));
+                    return Err(PluginError::invalid_request(
+                        "kind must be host or controller".to_owned(),
+                    ));
                 }
                 let label = text(&config, "label", 80)?;
                 let mut params = json!({ "kind": kind, "label": label });
@@ -107,7 +123,8 @@ impl Plugin for RemoteControl {
             }
             Some("tiktools.remote-control.invitation.create") => {
                 let requested_role = text(&config, "requestedRole", 32)?;
-                let mut params = json!({ "hostId": host_id(&config)?, "requestedRole": requested_role });
+                let mut params =
+                    json!({ "hostId": host_id(&config)?, "requestedRole": requested_role });
                 if let Some(ttl) = config.get("ttlSeconds").and_then(Value::as_i64) {
                     params["ttlSeconds"] = json!(ttl);
                 }
@@ -120,7 +137,9 @@ impl Plugin for RemoteControl {
             Some("tiktools.remote-control.requests.decide") => {
                 let decision = text(&config, "decision", 16)?;
                 if decision != "approve" && decision != "deny" {
-                    return Err(PluginError::invalid_request("decision must be approve or deny".to_owned()));
+                    return Err(PluginError::invalid_request(
+                        "decision must be approve or deny".to_owned(),
+                    ));
                 }
                 let mut params = json!({
                     "hostId": host_id(&config)?,
@@ -143,9 +162,12 @@ impl Plugin for RemoteControl {
             Some("tiktools.remote-control.grants.revoke") => {
                 let host = host_id(&config)?;
                 let grant_id = text(&config, "grantId", 128)?;
-                let revision = config.get("revision").and_then(Value::as_i64).ok_or_else(|| {
-                    PluginError::invalid_request("revision is required".to_owned())
-                })?;
+                let revision = config
+                    .get("revision")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| {
+                        PluginError::invalid_request("revision is required".to_owned())
+                    })?;
                 answer(call(
                     "remote.grant.revoke",
                     json!({ "hostId": host, "grantId": grant_id, "revision": revision }),
@@ -160,7 +182,9 @@ impl Plugin for RemoteControl {
                 }
                 let args = config.get("args").cloned().unwrap_or_else(|| json!({}));
                 if !args.is_object() {
-                    return Err(PluginError::invalid_request("args must be an object".to_owned()));
+                    return Err(PluginError::invalid_request(
+                        "args must be an object".to_owned(),
+                    ));
                 }
                 let outcome = call(
                     "remote.command.run",
