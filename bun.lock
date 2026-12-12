@@ -6,7 +6,7 @@
       "name": "plugins-example-tiktools",
       "devDependencies": {
         "@playwright/test": "1.64.1",
-        "@tiktools/plugin-ui": "https://raw.githubusercontent.com/RemakeLive/tiktools-plugin-sdk/f1ef687d26c1a41433be45c270fcdcf1f3952471/distribution/tiktools-plugin-ui-4.4.1.tgz",
+        "@tiktools/plugin-ui": "https://raw.githubusercontent.com/RemakeLive/tiktools-plugin-sdk/1a7a3504dbe534d9c773df1947347089de57ac56/distribution/tiktools-plugin-ui-4.4.2.tgz",
         "@types/bun": "1.4.4",
         "@types/node": "^26.6.6",
         "typescript": "^6.0.3",
@@ -30,7 +30,7 @@
 
     "@remakelive/tour-engine": ["@remakelive/tour-engine@https://github.com/RemakeLive/tour-engine/releases/download/v0.1.0/remakelive-tour-engine-0.1.0.tgz", {}, "sha512-pgklNcdV1+MFAEDm2D6UUoviBkYlchzBToCPBRNGnbG6dQLjrHBdkWlyUvVPEU9YBOnpWuHGIXhkXRWSPi0kzw=="],
 
-    "@tiktools/plugin-ui": ["@tiktools/plugin-ui@https://raw.githubusercontent.com/RemakeLive/tiktools-plugin-sdk/f1ef687d26c1a41433be45c270fcdcf1f3952471/distribution/tiktools-plugin-ui-4.4.1.tgz", { "dependencies": { "@remakelive/tour-engine": "https://github.com/RemakeLive/tour-engine/releases/download/v0.1.0/remakelive-tour-engine-0.1.0.tgz" }, "peerDependencies": { "vue": ">=3.4.0" } }, "sha512-LMRCVtbD1axED0aE5MxtJjubWlbCsbbqgbJ/fnDyTFWv5qnQqjN1yckrfOX2qvLSKkv1sJNCtFtsD4l0ZwgxVg=="],
+    "@tiktools/plugin-ui": ["@tiktools/plugin-ui@https://raw.githubusercontent.com/RemakeLive/tiktools-plugin-sdk/1a7a3504dbe534d9c773df1947347089de57ac56/distribution/tiktools-plugin-ui-4.4.2.tgz", { "dependencies": { "@remakelive/tour-engine": "https://github.com/RemakeLive/tour-engine/releases/download/v0.1.0/remakelive-tour-engine-0.1.0.tgz" }, "peerDependencies": { "vue": ">=3.4.0" } }, "sha512-WilZqJBBN0kI41/r4ylFzZ6lA/cF18i+OIqHr5UVGCG3NnDzT7n9K8qI1GG4BG/yJdIRSQjSZXY7YNEo0GwRiw=="],
 
     "@types/bun": ["@types/bun@1.4.4", "", { "dependencies": { "bun-types": "1.4.4" } }, "sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ=="],
 
