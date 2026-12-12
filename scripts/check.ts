@@ -32,36 +32,20 @@ for (const entry of await readdir(join(root, 'plugins'), { withFileTypes: true }
   if (previous) problems.push(`plugins/${entry.name}: id ${id} already used by plugins/${previous}`);
   seen.set(id, entry.name);
 }
-// The UI SDK is a host runtime capability. Keep only generated declarations in
-// this repository: accidentally restoring executable runtime sources would let
-// plugin typechecks pass against code the host does not actually execute.
-const vendoredUiSdk = join(root, 'vendor', 'tiktools-plugin-ui');
-if (await stat(vendoredUiSdk).catch(() => null)) {
-  problems.push('vendor/tiktools-plugin-ui must not exist; use generated type-only declarations instead');
+// The installed SDK is for authoring; the installer still rewrites imports
+// to the app's host-owned modules. Do not reintroduce a checked-in copy.
+for (const copy of ['vendor/tiktools-plugin-ui', 'types/tiktools-plugin-ui']) {
+  if (await stat(join(root, copy)).catch(() => null)) {
+    problems.push(`${copy} must not exist; install the pinned SDK package`);
+  }
 }
 const rootPackage = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as {
   devDependencies?: Record<string, unknown>;
 };
-if (rootPackage.devDependencies?.['@tiktools/plugin-ui'] !== 'file:./types/tiktools-plugin-ui') {
-  problems.push('@tiktools/plugin-ui must resolve to file:./types/tiktools-plugin-ui');
-}
-const typeSurface = join(root, 'types', 'tiktools-plugin-ui');
-async function collectFiles(directory: string): Promise<string[]> {
-  const files: string[] = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...await collectFiles(path));
-    else files.push(path);
-  }
-  return files;
-}
-if (!await stat(typeSurface).catch(() => null)) {
-  problems.push('types/tiktools-plugin-ui is missing; run bun run sync-sdk with a TikTools checkout available');
-} else {
-  for (const file of await collectFiles(typeSurface)) {
-    const allowed = file.endsWith('.d.ts') || file.endsWith('package.json') || file.endsWith('README.md');
-    if (!allowed) problems.push(`types/tiktools-plugin-ui contains executable runtime file ${file.slice(root.length + 1)}`);
-  }
+const uiDependency = rootPackage.devDependencies?.['@tiktools/plugin-ui'];
+const uiArtifact = /^https:\/\/raw\.githubusercontent\.com\/RemakeLive\/tiktools-plugin-sdk\/[0-9a-f]{40}\/distribution\/tiktools-plugin-ui-[0-9]+\.[0-9]+\.[0-9]+\.tgz$/;
+if (typeof uiDependency !== 'string' || !uiArtifact.test(uiDependency)) {
+  problems.push('@tiktools/plugin-ui must use an immutable SDK repository tarball pin');
 }
 
 // Webview plugin documents must carry the canonical CSP meta: a hand-written

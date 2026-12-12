@@ -10,12 +10,11 @@
     "test:local": "bun run check && bun run test && bun run typecheck && bun run e2e:sonicboom && cargo test --workspace --locked",
     "build:hotkeys": "tsc -p plugins/hotkeys/tsconfig.json",
     "e2e:sonicboom": "bun plugins/sonicboom/ui/tests/prepare-stage.ts && playwright test --config plugins/sonicboom/ui/playwright.config.ts",
-    "sync-sdk": "bun scripts/sync-sdk.ts",
     "bump": "bun scripts/bump-plugins.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
-    "@tiktools/plugin-ui": "file:./types/tiktools-plugin-ui",
+    "@tiktools/plugin-ui": "https://raw.githubusercontent.com/RemakeLive/tiktools-plugin-sdk/82a3c04aa61cc253754048f8033738118366a6e9/distribution/tiktools-plugin-ui-4.4.2.tgz",
     "@types/bun": "1.4.4",
     "@types/node": "^26.6.6",
     "typescript": "^6.0.3",
