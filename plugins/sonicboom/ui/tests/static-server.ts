@@ -11,7 +11,7 @@ import { pluginId, stagedPluginRoot, tiktoolsCheckout } from './stage-paths.ts';
 
 const port = 4173;
 const host = tiktoolsCheckout();
-const hostVendor = join(host, 'crates', 'tiktools-desktop', 'vendor');
+const hostVendor = join(host, 'crates', 'tiktools-core', 'vendor');
 const cache = join(stagedPluginRoot, '.devcache');
 const uiAssetRoot = join(stagedPluginRoot, 'ui');
 
